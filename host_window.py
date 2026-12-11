@@ -39,18 +39,40 @@ if os.name == "nt":
     user.GetAncestor.argtypes = [w.HWND,w.UINT]
     user.GetAncestor.restype = w.HWND
     user.IsIconic.argtypes = [w.HWND]
-    user.SetWindowLongPtrW.argtypes = [w.HWND,c.c_int,c.c_ssize_t]
-    user.SetWindowLongPtrW.restype = c.c_ssize_t
+    user.IsWindowVisible.argtypes = [w.HWND]
+    user.GetWindow.argtypes = [w.HWND,w.UINT]
+    user.GetWindow.restype = w.HWND
+    user.GetWindowLongPtrW.argtypes = [w.HWND,c.c_int]
+    user.GetWindowLongPtrW.restype = c.c_ssize_t
+    user.GetClassNameW.argtypes = [w.HWND,w.LPWSTR,c.c_int]
+    dwm = c.WinDLL("dwmapi")
+    dwm.DwmGetWindowAttribute.argtypes = [w.HWND,w.DWORD,c.c_void_p,w.DWORD]
+
+    def host_visible(hwnd):
+        if not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd):
+            return False
+        cloaked = w.DWORD()
+        dwm.DwmGetWindowAttribute(hwnd,14,c.byref(cloaked),c.sizeof(cloaked))
+        return not cloaked.value
 
     def foreground(host):
         hwnd = user.GetForegroundWindow()
         if not hwnd:
             return None
-        hwnd = user.GetAncestor(hwnd,3) or hwnd
+        # Follow the actual foreground window, not the owner of a menu or popup.
+        hwnd = user.GetAncestor(hwnd,2) or hwnd  # GA_ROOT
+        if (user.GetWindow(hwnd,4) or  # GW_OWNER
+                user.GetWindowLongPtrW(hwnd,-20) & 0x08000080 or  # NOACTIVATE | TOOLWINDOW
+                not host_visible(hwnd)):
+            return None
+        name = c.create_unicode_buffer(64)
+        if not user.GetClassNameW(hwnd,name,len(name)) or name.value == "#32768":
+            return None
         pid = w.DWORD()
-        user.GetWindowThreadProcessId(hwnd,c.byref(pid))
+        if not user.GetWindowThreadProcessId(hwnd,c.byref(pid)):
+            return None
         try:
-            if not matches(host,psutil.Process(pid.value).exe()) or user.IsIconic(hwnd):
+            if not matches(host,psutil.Process(pid.value).exe()):
                 return None
         except psutil.Error:
             return None
@@ -59,9 +81,6 @@ if os.name == "nt":
             return None
         return hwnd, origin.x+rect.right, origin.y+rect.bottom, rect.right, rect.bottom
 
-    def attach(window, owner):
-        user.SetWindowLongPtrW(int(window.winId()),-8,owner)
-
     def return_to_host(owner):
         # A modal dialog belongs to the renderer process. Hand focus back only
         # when Windows left it here or in the gap after dismissing the dialog.
@@ -69,7 +88,7 @@ if os.name == "nt":
         pid = w.DWORD()
         if hwnd:
             user.GetWindowThreadProcessId(hwnd,c.byref(pid))
-        if (not hwnd or pid.value==os.getpid()) and user.IsWindow(w.HWND(owner)):
+        if (not hwnd or pid.value==os.getpid()) and host_visible(owner):
             user.SetForegroundWindow(w.HWND(owner))
 
     def host_scale(owner):
@@ -100,8 +119,11 @@ elif sys.platform == "darwin":
                 return (item["kCGWindowNumber"],b["X"]+b["Width"],b["Y"]+b["Height"],b["Width"],b["Height"])
         return None
 
-    def attach(window, owner):
-        pass
+    def host_visible(owner):
+        windows = Quartz.CGWindowListCopyWindowInfo(
+            Quartz.kCGWindowListOptionIncludingWindow, owner)
+        return any(item.get("kCGWindowNumber") == owner and item.get("kCGWindowIsOnscreen")
+                   for item in windows or ())
 
     def return_to_host(owner):
         from AppKit import NSRunningApplication, NSApplicationActivateIgnoringOtherApps

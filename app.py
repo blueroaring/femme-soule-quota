@@ -15,7 +15,7 @@ from wine_list import WineList, WIDTH, font
 from activity import Activity, CodexActivity, AntigravityActivity, STAGES
 from quota import Unavailable, antigravity_quota, codex_quota
 from nebula import configured_quota
-from host_window import foreground, attach, position, travel, host_scale, return_to_host
+from host_window import foreground, position, travel, host_scale, host_visible, return_to_host
 from preferences import Preferences, default_lines, playlist
 
 MEDIA = Path(__file__).resolve().parent/"media"
@@ -81,7 +81,7 @@ class Corner(QWidget):
         self.order = []
         self.press = None
         self.dragged = False
-        self.editing = False
+        self.editing = None
         self.rise = 0
         self.snap = None
         self.message = "正在读取额度…"
@@ -281,26 +281,24 @@ class Corner(QWidget):
             QApplication.quit()
             return
         if self.editing:
+            if self.last_host and not host_visible(self.last_host[0]):
+                dialog=QApplication.activeModalWidget()
+                if dialog is not None and dialog is not self.editing:
+                    dialog.reject()
+                self.editing.reject()
+                self.detach_host()
             return
         target = foreground(self.host)
         if not target or target[3]/host_scale(target[0])<160 or target[4]/host_scale(target[0])<180:
-            self.reset_idle()
-            if self.last_host:
-                self.reset_observation()
-            if self.isVisible():
-                self.hide()
-                self.fold()
-            self.last_host = None
+            self.detach_host()
             return
         if target!=self.last_host or not self.isVisible():
             if not self.last_host or target[0]!=self.last_host[0]:
                 self.reset_idle()
-                attach(self,target[0])
             self.last_host = target
             self.reflow()
             self.show()
             position(self,target)
-            self.last_host = target
         now=time.monotonic()
         if self.context_motion and not self.activity_busy and now>=self.activity_due:
             self.poll_activity(now)
@@ -311,6 +309,16 @@ class Corner(QWidget):
                 self.start_hop(now)
         if now-self.last_fetch>90:
             self.refresh()
+
+    def detach_host(self):
+        if self.last_host:
+            self.last_host = None
+            self.reset_observation()
+        self.reset_idle()
+        self.press = None
+        if self.isVisible() or self.expanded:
+            self.hide()
+            self.fold()
 
     def reset_observation(self):
         self.generation += 1
@@ -476,11 +484,11 @@ class Corner(QWidget):
 
     def contextMenuEvent(self,event):
         self.reset_idle()
-        self.editing=True
         self.collapse.stop()
         try:
             self.clear_notice()
             panel=Preferences(self)
+            self.editing=panel
             panel.adjustSize()
             point=event.globalPos()
             screen=QApplication.screenAt(point) or self.screen()
@@ -503,7 +511,7 @@ class Corner(QWidget):
         finally:
             if self.last_host:
                 return_to_host(self.last_host[0])
-            self.editing=False
+            self.editing=None
             self.stop_voice()
             if self.expanded:
                 self.keep_open()

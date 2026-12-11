@@ -11,6 +11,30 @@ from app import Corner
 
 
 class InteractionTest(unittest.TestCase):
+    def test_closing_host_while_editing_hides_pet_and_dismisses_dialog(self):
+        app = QApplication.instance() or QApplication([])
+        for host in ('Codex', 'Antigravity'):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as folder:
+                prefs = QSettings(str(Path(folder)/'prefs.ini'), QSettings.Format.IniFormat)
+                with patch('app.QSettings', return_value=prefs):
+                    pet = Corner(host)
+                pet.follow.stop()
+                pet.last_host = (7, 1000, 800, 1000, 800)
+                panel = pet.editing = Mock()
+                pet.show()
+                with patch('app.host_visible', side_effect=[True, False]), \
+                     patch('app.QApplication.activeModalWidget') as modal, patch('app.position') as move:
+                    pet.track()
+                    self.assertTrue(pet.isVisible())
+                    modal.return_value.reject.assert_not_called()
+                    pet.track()
+                    self.assertFalse(pet.isVisible())
+                    self.assertIsNone(pet.last_host)
+                    modal.return_value.reject.assert_called_once()
+                    panel.reject.assert_called_once()
+                    move.assert_not_called()
+                pet.close()
+
     def test_click_through_drag_and_mute(self):
         app=QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as folder:
