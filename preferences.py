@@ -36,7 +36,7 @@ class Preferences(QDialog):
         form=QFormLayout()
         layout.addLayout(form)
         self.volume=self.number(form,"语音音量",0,100,pet.volume,"%")
-        self.size=self.number(form,"挂件大小",65,150,round(pet.scale*100),"%")
+        self.size=self.number(form,"挂件大小",65,150,round(pet.preferred_scale*100),"%")
         self.delay=self.number(form,"酒杯停留",0,120,pet.delay," 秒")
         self.delay.setSpecialValueText("保持展开")
         self.shuffle=QCheckBox("每轮打乱台词顺序")

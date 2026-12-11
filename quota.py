@@ -32,9 +32,9 @@ class Row:
     def display(self):
         if self.percent is None:
             return self.value or "—"
-        if 0 < self.percent < 1:
-            return "<1%"
-        return f"{math.floor(self.percent)}%"
+        if 0 < self.percent < 0.1:
+            return "<0.1%"
+        return f"{self.percent:.1f}".removesuffix(".0")+"%"
 
 
 @dataclass

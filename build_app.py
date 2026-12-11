@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"dist"
-RUNTIME=["app.py","preferences.py","host_window.py","quota.py","nebula.py","requirements.txt","LICENSE","MEDIA-NOTICE.md"]
+RUNTIME=["app.py","wine_list.py","preferences.py","host_window.py","quota.py","nebula.py","requirements.txt","LICENSE","MEDIA-NOTICE.md"]
 
 
 def add(z, filename, dest):
@@ -44,7 +44,7 @@ def build():
 <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/>
 <Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>''')
         types={"vsixmanifest":"text/xml","json":"application/json","cjs":"application/javascript","py":"text/plain",
-               "txt":"text/plain","md":"text/markdown","png":"image/png","gif":"image/gif","wav":"audio/wav"}
+               "txt":"text/plain","md":"text/markdown","png":"image/png","gif":"image/gif","wav":"audio/wav","ttf":"font/ttf"}
         z.writestr("[Content_Types].xml",'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
                    ''.join(f'<Default Extension="{k}" ContentType="{v}"/>' for k,v in types.items())+'</Types>')
     return OUT

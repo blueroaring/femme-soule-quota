@@ -17,3 +17,5 @@
 GIF 已去蓝底并按动作统一裁边；语音为剪辑的单声道片段。待机帧取自招呼动作。源视频和完整声库未打包。[蓝底动画](https://www.bilibili.com/video/BV1UGCjznE3C/) · [梵·醺儿全语音](https://www.bilibili.com/video/BV1c4CzzgEhn/) · [Steam 游戏与制作人员](https://store.steampowered.com/app/4150720/)
 
 酒杯插画另由 APINebula 生成，提示词为宽杯身的樱桃香槟杯、浅奶油色酒面、玫瑰色杯壁与金色高光；经过去噪与透明裁切。
+
+字体由 Noto Serif SC、Noto Sans SC 的固定字重与常用字子集制成，包内名称为 Soule Serif、Soule Sans。授权见 [SIL OFL 1.1](media/FONT-LICENSE.txt)。

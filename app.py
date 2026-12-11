@@ -12,6 +12,7 @@ from PySide6.QtCore import (Qt, QTimer, Signal, QObject, QRectF, QLockFile,
                             QStandardPaths, QSize, QSettings, QRect, QPointF)
 from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QMovie, QPixmap, QRegion, QIcon
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QToolButton, QStyle, QDialog
+from wine_list import WineList, WIDTH
 from quota import Unavailable, antigravity_quota, codex_quota
 from nebula import configured_quota
 from host_window import foreground, attach, position, travel, host_scale
@@ -74,7 +75,7 @@ class Corner(QWidget):
         self.idle = QPixmap(str(MEDIA/"idle.png"))
         self.movie = None
         self.voice = None
-        self.glass = QPixmap(str(MEDIA/"coupe.png"))
+        self.glass = QPixmap(str(MEDIA/"coupe.png")).scaledToWidth(160,Qt.TransformationMode.SmoothTransformation)
         self.page = -1
         self.order = []
         self.press = None
@@ -111,23 +112,44 @@ class Corner(QWidget):
 
     def apply_preferences(self):
         self.volume=self.prefs.value("volume",75,type=int)
-        self.scale=self.prefs.value("size",100,type=int)/100
+        self.preferred_scale=self.prefs.value("size",100,type=int)/100
+        self.scale=self.preferred_scale
         self.delay=self.prefs.value("delay",12,type=int)
         self.shuffle=self.prefs.value("shuffle",False,type=bool)
         self.lines=playlist(self.prefs)
-        self.resize(round(260*self.scale),round(250*self.scale))
-        self.sound.setGeometry(round(236*self.scale),round(223*self.scale),
-                               round(23*self.scale),round(23*self.scale))
+        self.reflow()
+        
         self.sound.setIconSize(QSize(round(14*self.scale),round(14*self.scale)))
         self.last_host=None
         self.update_mask()
 
+    def reflow(self):
+        rows = compact_rows(self.snap)
+        rows = (rows[self.offset:]+rows[:self.offset])[:3]
+        line = self.lines[self.order[self.page]]["text"] if self.page>=0 else None
+        self.card = WineList(self.host,rows,line,self.message,countdown) if self.expanded else None
+        self.body_top = self.card.height+8 if self.card else 0
+        self.canvas_width = WIDTH if self.card else 132
+        target=self.last_host
+        scale=self.preferred_scale
+        if target:
+            dpi=host_scale(target[0])
+            scale=min(scale,(target[3]/dpi-24)/self.canvas_width,
+                      (target[4]/dpi-44)/(self.body_top+126))
+        self.scale=max(0.1,scale)
+        self.resize(round(self.canvas_width*self.scale),round((self.body_top+126)*self.scale))
+        self.sound.setGeometry(round((self.canvas_width-24)*self.scale),round((self.body_top+99)*self.scale),
+                               round(23*self.scale),round(23*self.scale))
+        self.update_mask()
+        if self.last_host:
+            position(self,self.last_host)
+
     def update_mask(self):
         def rect(x,y,w,h):
             return QRect(*(round(v*self.scale) for v in (x,y,w,h)))
-        region=QRegion(rect(137,122,123,128))
+        region=QRegion(rect(self.canvas_width-132,self.body_top,132,126))
         if self.expanded:
-            region |= QRegion(rect(0,0,256,163))
+            region |= QRegion(rect(0,0,WIDTH,self.body_top))
         self.setMask(region)
 
     def set_mute_icon(self):
@@ -169,7 +191,7 @@ class Corner(QWidget):
         self.stop_voice()
         self.collapse.stop()
         self.animation.stop()
-        self.update_mask()
+        self.reflow()
         self.update()
 
     def keep_open(self):
@@ -189,7 +211,7 @@ class Corner(QWidget):
         if self.editing:
             return
         target = foreground(self.host)
-        if not target or target[3]/host_scale(target[0])<self.width()+24 or target[4]/host_scale(target[0])<self.height()+44:
+        if not target or target[3]/host_scale(target[0])<160 or target[4]/host_scale(target[0])<180:
             if self.isVisible():
                 self.hide()
                 self.fold()
@@ -198,7 +220,8 @@ class Corner(QWidget):
         if target!=self.last_host or not self.isVisible():
             if not self.last_host or target[0]!=self.last_host[0]:
                 attach(self,target[0])
-            position(self,target)
+            self.last_host = target
+            self.reflow()
             self.show()
             position(self,target)
             self.last_host = target
@@ -224,7 +247,8 @@ class Corner(QWidget):
         self.busy = False
         self.snap,self.message = snap,error
         self.offset = min(self.offset,max(0,len(compact_rows(snap))-1))
-        self.setToolTip(error or "点角色碰杯；滚轮翻看额度；右键切换语音")
+        self.setToolTip(error or "点击举杯，滚轮翻看额度；右键设置")
+        self.reflow()
         self.update()
 
     def play_motion(self,file):
@@ -257,7 +281,7 @@ class Corner(QWidget):
             self.fold()
             return
         self.keep_open()
-        self.update_mask()
+        self.reflow()
         self.update()
 
     def end_animation(self):
@@ -343,6 +367,7 @@ class Corner(QWidget):
             self.stop_voice()
             self.page=-1
             self.offset=(self.offset+(1 if event.angleDelta().y()<0 else -1))%len(rows)
+            self.reflow()
             self.keep_open()
             self.update()
         event.accept()
@@ -355,48 +380,12 @@ class Corner(QWidget):
             p.save()
             phase=max(0,min(1,(time.monotonic()-self.rise)/0.25))
             p.translate(0,14*(1-phase)**2)
-            p.drawPixmap(QRectF(2,0,248,150),self.glass,QRectF(self.glass.rect()))
-            font=QFont("Microsoft YaHei UI" if sys.platform=="win32" else "PingFang SC")
-            font.setPixelSize(12)
-            font.setBold(True)
-            p.setFont(font)
-            p.setPen(QColor("#503142"))
-            center=Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap
-            if self.page>=0:
-                text=self.lines[self.order[self.page]]["text"]
-                if len(text)>40:
-                    font.setPixelSize(10)
-                    p.setFont(font)
-                p.drawText(QRectF(39,30,174,54),center,text)
-            else:
-                rows=compact_rows(self.snap)
-                selected=(rows[self.offset:]+rows[:self.offset])[:2]
-                if not selected:
-                    p.drawText(QRectF(37,30,178,54),center,self.message)
-                for i,row in enumerate(selected):
-                    label={"5 小时":"5h 额度","7 天":"周额度","APINebula · 令牌上限":"令牌上限",
-                           "APINebula · 令牌额度":"令牌额度","累计已用配额":"累计已用"}.get(row.label,row.label)
-                    value=row.display()
-                    wait=countdown(row.reset)
-                    if wait:value+=" · "+wait
-                    y=33+i*23
-                    p.setPen(QColor("#503142"))
-                    p.drawText(QRectF(43,y,82,16),Qt.AlignmentFlag.AlignVCenter,
-                               p.fontMetrics().elidedText(label,Qt.TextElideMode.ElideRight,80))
-                    p.drawText(QRectF(122,y,86,16),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,
-                               p.fontMetrics().elidedText(value,Qt.TextElideMode.ElideRight,86))
-                    if row.percent is not None:
-                        p.setPen(Qt.PenStyle.NoPen)
-                        p.setBrush(QColor("#e5d8d6"))
-                        p.drawRoundedRect(QRectF(45,y+16,160,3),1.5,1.5)
-                        if row.percent>0:
-                            p.setBrush(QColor("#b94769" if row.percent<=20 else "#659783"))
-                            p.drawRoundedRect(QRectF(45,y+16,max(1,160*row.percent/100),3),1.5,1.5)
+            self.card.draw(p,self.glass)
             p.restore()
         sprite=self.movie.currentPixmap() if self.movie else self.idle
         if not sprite.isNull():
             size=sprite.size().scaled(QSize(120,123),Qt.AspectRatioMode.KeepAspectRatio)
-            p.drawPixmap(QRectF(200-size.width()/2,250-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
+            p.drawPixmap(QRectF(self.canvas_width-64-size.width()/2,self.body_top+126-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
         p.end()
 
 
