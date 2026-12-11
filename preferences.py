@@ -42,6 +42,9 @@ class Preferences(QDialog):
         self.shuffle=QCheckBox("每轮打乱台词顺序")
         self.shuffle.setChecked(pet.shuffle)
         form.addRow(self.shuffle)
+        self.hops=QCheckBox("待机时偶尔触发 Q 版彩蛋")
+        self.hops.setChecked(pet.idle_hops)
+        form.addRow(self.hops)
         layout.addWidget(QLabel("碰杯台词　·　双击改字，选中一行可试听或更换素材"))
         self.table=QTableWidget(0,3)
         self.table.setHorizontalHeaderLabels(["台词","动作 GIF","语音 WAV"])
@@ -133,7 +136,8 @@ class Preferences(QDialog):
         self.volume.setValue(75)
         self.size.setValue(100)
         self.delay.setValue(12)
-        self.shuffle.setChecked(False)
+        self.shuffle.setChecked(True)
+        self.hops.setChecked(True)
 
     def accept(self):
         import wave

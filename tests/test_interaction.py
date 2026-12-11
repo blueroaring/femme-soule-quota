@@ -24,7 +24,9 @@ class InteractionTest(unittest.TestCase):
                 click(QPoint(200,190))
                 self.assertTrue(pet.expanded)
                 self.assertEqual(pet.page,-1)
-                for i,line in enumerate(pet.lines):
+                self.assertCountEqual(pet.order,range(len(pet.lines)))
+                for i,index in enumerate(pet.order):
+                    line=pet.lines[index]
                     click(QPoint(100,55))
                     self.assertEqual(pet.page,i)
                     voice.assert_called_with(line['wav'],pet.volume)

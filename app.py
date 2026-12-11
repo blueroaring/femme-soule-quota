@@ -97,6 +97,11 @@ class Corner(QWidget):
         self.sound.setStyleSheet("QToolButton{background:#fff5f0;border:1px solid #ae7684;border-radius:10px;} QToolButton:hover{background:#ffdcd7;}")
         self.sound.clicked.connect(self.toggle_mute)
         self.set_mute_icon()
+        self.last_line=None
+        self.hop_path=None
+        self.hop_clock=QTimer(self,interval=32)
+        self.hop_clock.timeout.connect(self.step_hop)
+        self.idle_due=None
         self.apply_preferences()
         self.setToolTip("点击举杯，继续点翻台词；拖动移位，右键设置")
         self.animation=QTimer(self,interval=16)
@@ -115,7 +120,8 @@ class Corner(QWidget):
         self.preferred_scale=self.prefs.value("size",100,type=int)/100
         self.scale=self.preferred_scale
         self.delay=self.prefs.value("delay",12,type=int)
-        self.shuffle=self.prefs.value("shuffle",False,type=bool)
+        self.idle_hops=self.prefs.value("idleHops",True,type=bool)
+        self.shuffle=self.prefs.value("randomReactions",True,type=bool)
         self.lines=playlist(self.prefs)
         self.reflow()
         
@@ -159,6 +165,7 @@ class Corner(QWidget):
         self.sound.setAccessibleName(self.sound.toolTip())
 
     def toggle_mute(self):
+        self.reset_idle()
         self.muted=not self.muted
         self.prefs.setValue("mute",self.muted)
         if self.muted:
@@ -204,6 +211,45 @@ class Corner(QWidget):
             self.animation.stop()
         self.update()
 
+    def reset_idle(self):
+        self.idle_due=None
+        if self.hop_path is not None:
+            self.hop_clock.stop()
+            self.hop_path=None
+            self.sound.show()
+            self.movie.stop()
+            self.end_animation()
+
+    def start_hop(self,now):
+        span,_=travel(self,self.last_host)
+        x=self.anchor[0]
+        directions=[d for d,room in [(-1,x),(1,1-x)] if span*room>=48*self.scale]
+        walk=bool(directions) and random.choice((True,False))
+        end=x
+        cycles=random.randint(2,3)
+        if walk:
+            direction=random.choice(directions)
+            distance=min(random.uniform(100,220)*self.scale,span*(x if direction<0 else 1-x))
+            cycles=max(2,round(distance/(32*self.scale)))
+            end=x+direction*distance/span
+        self.hop_path=(now,x,end,cycles)
+        self.sound.hide()
+        self.play_motion("chibi-walk.gif" if walk else "chibi-hop.gif")
+        self.hop_clock.start()
+
+    def step_hop(self):
+        if self.hop_path is None or not self.last_host:
+            self.reset_idle()
+            return
+        start,x,end,cycles=self.hop_path
+        elapsed=min(cycles,max(0,time.monotonic()-start))
+        beat=elapsed%1
+        phase=int(elapsed)+(1-math.cos(beat*math.pi))/2
+        self.anchor[0]=max(0,min(1,x+(end-x)*phase/cycles))
+        position(self,self.last_host)
+        if elapsed>=cycles:
+            self.reset_idle()
+
     def track(self):
         if (MEDIA.parent/"disabled").exists():
             QApplication.quit()
@@ -212,6 +258,7 @@ class Corner(QWidget):
             return
         target = foreground(self.host)
         if not target or target[3]/host_scale(target[0])<160 or target[4]/host_scale(target[0])<180:
+            self.reset_idle()
             if self.isVisible():
                 self.hide()
                 self.fold()
@@ -219,13 +266,20 @@ class Corner(QWidget):
             return
         if target!=self.last_host or not self.isVisible():
             if not self.last_host or target[0]!=self.last_host[0]:
+                self.reset_idle()
                 attach(self,target[0])
             self.last_host = target
             self.reflow()
             self.show()
             position(self,target)
             self.last_host = target
-        if time.monotonic()-self.last_fetch>90:
+        now=time.monotonic()
+        if self.idle_hops and not self.expanded and self.press is None and not self.movie:
+            if self.idle_due is None:
+                self.idle_due=now+random.uniform(90,240)
+            elif now>=self.idle_due:
+                self.start_hop(now)
+        if now-self.last_fetch>90:
             self.refresh()
 
     def refresh(self):
@@ -261,10 +315,14 @@ class Corner(QWidget):
         self.movie.start()
 
     def react(self):
+        self.reset_idle()
         if not self.expanded:
             self.order=list(range(len(self.lines)))
             if self.shuffle:
                 random.shuffle(self.order)
+                if len(self.order)>1 and self.order[0]==self.last_line:
+                    other=random.randrange(1,len(self.order))
+                    self.order[0],self.order[other]=self.order[other],self.order[0]
             self.page=-1
             self.expanded=True
             self.rise=time.monotonic()
@@ -274,7 +332,8 @@ class Corner(QWidget):
                 self.refresh()
         elif self.page+1<len(self.order):
             self.page+=1
-            line=self.lines[self.order[self.page]]
+            self.last_line=self.order[self.page]
+            line=self.lines[self.last_line]
             self.play_motion(line["gif"])
             self.play_voice(line["wav"],self.volume)
         else:
@@ -292,6 +351,7 @@ class Corner(QWidget):
 
     def mousePressEvent(self,event):
         if event.button()==Qt.MouseButton.LeftButton:
+            self.reset_idle()
             self.press=event.globalPosition()
             self.start_anchor=list(self.anchor)
             self.dragged=False
@@ -322,6 +382,7 @@ class Corner(QWidget):
             self.react()
 
     def contextMenuEvent(self,event):
+        self.reset_idle()
         self.editing=True
         self.collapse.stop()
         try:
@@ -335,7 +396,7 @@ class Corner(QWidget):
                 panel=Preferences(self)
                 if panel.exec()==QDialog.DialogCode.Accepted:
                     changes={"volume":panel.volume.value(),"size":panel.size.value(),"delay":panel.delay.value(),
-                             "shuffle":panel.shuffle.isChecked(),"playlist":json.dumps(panel.values(),ensure_ascii=False)}
+                             "idleHops":panel.hops.isChecked(),"randomReactions":panel.shuffle.isChecked(),"playlist":json.dumps(panel.values(),ensure_ascii=False)}
                     for key,value in changes.items():
                         self.prefs.setValue(key,value)
                     self.fold()
@@ -384,7 +445,11 @@ class Corner(QWidget):
             p.restore()
         sprite=self.movie.currentPixmap() if self.movie else self.idle
         if not sprite.isNull():
-            size=sprite.size().scaled(QSize(120,123),Qt.AspectRatioMode.KeepAspectRatio)
+            bounds=QSize(82,76) if self.hop_path is not None else QSize(120,123)
+            size=sprite.size().scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio)
+            if self.hop_path and self.hop_path[2]>self.hop_path[1]:
+                p.translate(2*(self.canvas_width-64),0)
+                p.scale(-1,1)
             p.drawPixmap(QRectF(self.canvas_width-64-size.width()/2,self.body_top+126-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
         p.end()
 
@@ -405,6 +470,8 @@ def run(host):
         return
     view=Corner(host)
     if smoke:
+        for egg in ("chibi-hop.gif","chibi-walk.gif"):
+            assert QMovie(str(MEDIA/egg)).isValid()
         assert not view.idle.isNull() and not view.glass.isNull()
         for cut in REACTIONS:
             assert QMovie(str(MEDIA/(cut+".gif"))).isValid() and (MEDIA/(cut+".wav")).stat().st_size>1000

@@ -19,3 +19,7 @@ GIF 已去蓝底并按动作统一裁边；语音为剪辑的单声道片段。�
 酒杯插画另由 APINebula 生成，提示词为宽杯身的樱桃香槟杯、浅奶油色酒面、玫瑰色杯壁与金色高光；经过去噪与透明裁切。
 
 字体由 Noto Serif SC、Noto Sans SC 的固定字重与常用字子集制成，包内名称为 Soule Serif、Soule Sans。授权见 [SIL OFL 1.1](media/FONT-LICENSE.txt)。
+
+待机彩蛋 chibi-hop.gif 剪自同一蓝底视频 06:20.00–06:21.00 的 Q 版压扁、回弹循环。
+
+横移动作 chibi-walk.gif 选自 05:45.00–05:46.00 的 Q 版探头段，播放时由挂件沿宿主窗口移动。
