@@ -25,7 +25,7 @@ function prepare(command,args){
 }
 async function launch(ctx){
   if(child && child.exitCode===null)return;
-  const folder=ctx.globalStorageUri.fsPath;
+  const folder=process.platform==="win32" ? path.join(process.env.LOCALAPPDATA,"FemmeSouleAG") : ctx.globalStorageUri.fsPath;
   fs.mkdirSync(folder,{recursive:true});
   const [command,args]=python();
   await prepare(command,[...args,path.join(ctx.extensionPath,"bootstrap.py"),folder]);
