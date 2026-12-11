@@ -1,5 +1,7 @@
 # 梵·醺儿 · Antigravity 插件安装
 
+本作品为《酒鬼女神的酒诡》的非官方、非营利二次创作。原作相关权利归 Alliance Arts 或相应权利人所有。©Alliance Arts Inc. [完整声明、联系及下架方式](https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md)
+
 目标为 Antigravity 时只安装此 VSIX。需要支持 VSIX 的 Antigravity IDE，以及 Python 3.11 或更新版本（推荐 3.12）。扩展首次激活时在自己的存储目录安装依赖。请保持网络连接。
 
 [下载 FemmeSoule-Antigravity.vsix](https://github.com/blueroaring/femme-soule-quota/releases/latest/download/FemmeSoule-Antigravity.vsix)。在 Antigravity IDE 的扩展视图打开「… → Install from VSIX…」，选择文件。也可以由 AI 执行以下命令。

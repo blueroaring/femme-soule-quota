@@ -62,6 +62,16 @@ if os.name == "nt":
     def attach(window, owner):
         user.SetWindowLongPtrW(int(window.winId()),-8,owner)
 
+    def return_to_host(owner):
+        # A modal dialog belongs to the renderer process. Hand focus back only
+        # when Windows left it here or in the gap after dismissing the dialog.
+        hwnd = user.GetForegroundWindow()
+        pid = w.DWORD()
+        if hwnd:
+            user.GetWindowThreadProcessId(hwnd,c.byref(pid))
+        if (not hwnd or pid.value==os.getpid()) and user.IsWindow(w.HWND(owner)):
+            user.SetForegroundWindow(w.HWND(owner))
+
     def host_scale(owner):
         return user.GetDpiForWindow(w.HWND(owner))/96 or 1
 
@@ -92,6 +102,19 @@ elif sys.platform == "darwin":
 
     def attach(window, owner):
         pass
+
+    def return_to_host(owner):
+        from AppKit import NSRunningApplication, NSApplicationActivateIgnoringOtherApps
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if not front or front.processIdentifier()!=os.getpid():
+            return
+        windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionIncludingWindow,owner)
+        for window in windows or ():
+            if window.get("kCGWindowNumber")==owner:
+                app = NSRunningApplication.runningApplicationWithProcessIdentifier_(window["kCGWindowOwnerPID"])
+                if app:
+                    app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+                break
 
     def host_scale(owner):
         return 1

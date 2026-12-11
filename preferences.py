@@ -238,6 +238,10 @@ class Preferences(QDialog):
                 button.setObjectName("primary")
             button.clicked.connect(lambda checked=False, action=key: self.finish(action))
             bar.addWidget(button)
+        notice = QLabel('<a style="color:#d9bacb" href="https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md">《酒鬼女神的酒诡》非官方二次创作 · 权利声明</a>')
+        notice.setOpenExternalLinks(True)
+        notice.setFont(font("sans",11))
+        body.addWidget(notice)
         self.setMinimumWidth(326)
 
     def edit_lines(self):

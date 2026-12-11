@@ -1,5 +1,7 @@
 # 梵·醺儿 · Codex 插件安装
 
+本作品为《酒鬼女神的酒诡》的非官方、非营利二次创作。原作相关权利归 Alliance Arts 或相应权利人所有。©Alliance Arts Inc. [完整声明、联系及下架方式](https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md)
+
 目标为 Codex 时只安装此 ZIP。Windows/macOS 需要 Python 3.11 或更新版本（推荐 3.12）及已安装的 Codex 桌面应用。首次安装需要联网下载 Qt 等依赖。安装目录固定在用户应用数据目录，安装后可删除下载的 ZIP 和解压目录。
 
 Windows PowerShell，在可写目录执行

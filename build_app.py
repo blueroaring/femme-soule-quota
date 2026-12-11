@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"dist"
-RUNTIME=["app.py","activity.py","wine_list.py","preferences.py","host_window.py","quota.py","nebula.py","requirements.txt","LICENSE","MEDIA-NOTICE.md"]
+RUNTIME=["app.py","activity.py","wine_list.py","preferences.py","host_window.py","quota.py","nebula.py","requirements.txt","LICENSE","FAN-WORK-NOTICE.md","MEDIA-NOTICE.md"]
 
 
 def add(z, filename, dest):

@@ -42,4 +42,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" packages/* --repo "$REPO" --verify-tag --title "梵·醺儿 · 两款宿主插件 $TAG" --notes "下载 Codex ZIP 或 Antigravity VSIX。Windows 和 macOS 安装命令见仓库首页。"
+        run: gh release create "$TAG" packages/* --repo "$REPO" --verify-tag --title "梵·醺儿 · 两款宿主插件 $TAG" --notes "本作品为《酒鬼女神的酒诡》的非官方、非营利二次创作。[完整权利声明](https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md)。下载 Codex ZIP 或 Antigravity VSIX。Windows 和 macOS 安装命令见仓库首页。"

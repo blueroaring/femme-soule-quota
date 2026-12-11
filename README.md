@@ -1,5 +1,7 @@
 # 梵·醺儿 · 万魔殿酒单
 
+本作品为《酒鬼女神的酒诡》的非官方、非营利二次创作。原作相关权利归 Alliance Arts 或相应权利人所有。©Alliance Arts Inc. [完整声明、联系及下架方式](https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md)
+
 | 独立插件 | 下载 | 给 AI 的安装教程 |
 | --- | --- | --- |
 | Codex | [FemmeSoule-Codex.zip](https://github.com/blueroaring/femme-soule-quota/releases/latest/download/FemmeSoule-Codex.zip) | [安装 Codex 插件](docs/Codex.md) |

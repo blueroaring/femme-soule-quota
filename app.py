@@ -15,7 +15,7 @@ from wine_list import WineList, WIDTH, font
 from activity import Activity, CodexActivity, AntigravityActivity, STAGES
 from quota import Unavailable, antigravity_quota, codex_quota
 from nebula import configured_quota
-from host_window import foreground, attach, position, travel, host_scale
+from host_window import foreground, attach, position, travel, host_scale, return_to_host
 from preferences import Preferences, default_lines, playlist
 
 MEDIA = Path(__file__).resolve().parent/"media"
@@ -114,6 +114,7 @@ class Corner(QWidget):
         self.notice_timer = QTimer(self,interval=3900,singleShot=True)
         self.notice_timer.timeout.connect(self.clear_notice)
         self.apply_preferences()
+        self.reflow()
         self.setToolTip("点击举杯，继续点翻台词；拖动移位，右键设置")
         self.animation=QTimer(self,interval=16)
         self.animation.timeout.connect(self.animate)
@@ -141,12 +142,12 @@ class Corner(QWidget):
         self.snap_edge=self.prefs.value("snapEdge",0,type=int)
         self.mirror=self.prefs.value("mirror",0,type=int)
         self.context_motion=self.prefs.value("contextMotion",True,type=bool)
-        self.lines=playlist(self.prefs)
-        self.reflow()
-        
-        self.sound.setIconSize(QSize(round(14*self.scale),round(14*self.scale)))
-        self.last_host=None
-        self.update_mask()
+        lines=playlist(self.prefs)
+        if hasattr(self,"lines") and lines!=self.lines:
+            self.page=-1
+            self.order=[]
+            self.last_line=None
+        self.lines=lines
 
     def reflow(self):
         rows = compact_rows(self.snap)
@@ -167,6 +168,7 @@ class Corner(QWidget):
             scale=min(scale,(target[3]/dpi-24)/self.canvas_width,
                       (target[4]/dpi-44)/(self.body_top+126))
         self.scale=max(0.1,scale)
+        self.sound.setIconSize(QSize(round(14*self.scale),round(14*self.scale)))
         self.resize(round(self.canvas_width*self.scale),round((self.body_top+126)*self.scale))
         self.sound.setGeometry(round((self.canvas_width-24)*self.scale),round((self.body_top+99)*self.scale),
                                round(23*self.scale),round(23*self.scale))
@@ -393,23 +395,28 @@ class Corner(QWidget):
         self.movie.finished.connect(self.end_animation)
         self.movie.start()
 
+    def open_report(self):
+        self.order=list(range(len(self.lines)))
+        if self.shuffle:
+            random.shuffle(self.order)
+            if len(self.order)>1 and self.order[0]==self.last_line:
+                other=random.randrange(1,len(self.order))
+                self.order[0],self.order[other]=self.order[other],self.order[0]
+        self.page=-1
+        self.expanded=True
+        self.rise=time.monotonic()
+        self.animation.start()
+        self.play_motion("toast.gif")
+
     def react(self):
         self.clear_notice()
         self.reset_idle()
         if not self.expanded:
-            self.order=list(range(len(self.lines)))
-            if self.shuffle:
-                random.shuffle(self.order)
-                if len(self.order)>1 and self.order[0]==self.last_line:
-                    other=random.randrange(1,len(self.order))
-                    self.order[0],self.order[other]=self.order[other],self.order[0]
-            self.page=-1
-            self.expanded=True
-            self.rise=time.monotonic()
-            self.animation.start()
-            self.play_motion("toast.gif")
+            self.open_report()
             if time.monotonic()-self.last_fetch>8:
                 self.refresh()
+        elif not self.order:
+            self.open_report()
         elif self.page+1<len(self.order):
             self.page+=1
             self.last_line=self.order[self.page]
@@ -472,7 +479,7 @@ class Corner(QWidget):
         self.editing=True
         self.collapse.stop()
         try:
-            self.reset_observation()
+            self.clear_notice()
             panel=Preferences(self)
             panel.adjustSize()
             point=event.globalPos()
@@ -481,20 +488,21 @@ class Corner(QWidget):
             panel.move(max(area.left(),min(point.x(),area.right()-panel.width()+1)),
                        max(area.top(),min(point.y(),area.bottom()-panel.height()+1)))
             if panel.exec()==QDialog.DialogCode.Accepted:
-                target=self.last_host
-                self.fold()
                 self.apply_preferences()
-                self.last_host=target
                 if panel.action=="reset":
                     self.anchor=[1.,1.]
                     for key in ("x","y"):
                         self.prefs.setValue(key,1.)
                 elif panel.action=="quota":
-                    self.react()
+                    self.offset=0
+                    self.open_report()
                     self.refresh()
                 self.reflow()
+                self.update()
             panel.deleteLater()
         finally:
+            if self.last_host:
+                return_to_host(self.last_host[0])
             self.editing=False
             self.stop_voice()
             if self.expanded:

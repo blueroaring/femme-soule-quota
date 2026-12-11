@@ -1,5 +1,7 @@
 # 素材与剪辑
 
+本作品为《酒鬼女神的酒诡》的非官方、非营利二次创作。原作相关权利归 Alliance Arts 或相应权利人所有。©Alliance Arts Inc. [完整声明、联系及下架方式](https://github.com/blueroaring/femme-soule-quota/blob/main/FAN-WORK-NOTICE.md)
+
 非官方同人插件。梵·醺儿的原设、动画及原声版权属于原权利人，CV 为 Nanahira。仓库 MIT 授权仅适用于程序。素材不能依据代码许可证另行授权。
 
 | 交互 | 蓝底视频选段（秒） | 语音视频选段（秒） |

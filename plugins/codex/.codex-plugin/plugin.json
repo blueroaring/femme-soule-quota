@@ -1,4 +1,4 @@
 {
-  "name":"femme-soule-codex","version":"2.4.0","description":"梵·醺儿随 Codex 主窗口显示，点击查看额度并碰杯。","mcpServers":"./.mcp.json",
+  "name":"femme-soule-codex","version":"2.4.1","description":"梵·醺儿随 Codex 主窗口显示，点击查看额度并碰杯。","mcpServers":"./.mcp.json",
   "interface":{"displayName":"梵·醺儿 · Codex 酒单","shortDescription":"Codex 窗口角落的语音额度挂件","category":"Productivity","brandColor":"#ce849b","logo":"./media/idle.png"}
 }

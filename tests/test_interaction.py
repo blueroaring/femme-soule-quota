@@ -45,3 +45,34 @@ class InteractionTest(unittest.TestCase):
                 channel.stop.assert_called_once()
                 self.assertTrue(prefs.value('mute',False,type=bool))
             pet.close()
+    def test_settings_report_then_done_preserves_visible_card(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QContextMenuEvent
+        from PySide6.QtWidgets import QPushButton
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as folder:
+            prefs=QSettings(str(Path(folder)/"prefs.ini"),QSettings.Format.IniFormat)
+            with patch("app.QSettings",return_value=prefs):
+                pet=Corner("Codex")
+            pet.follow.stop()
+            pet.last_host=(7,1000,800,1000,800)
+            pet.show()
+            def choose(label):
+                def click():
+                    panel=app.activeModalWidget()
+                    button=next(b for b in panel.findChildren(QPushButton) if b.text()==label)
+                    QTest.mouseClick(button,Qt.MouseButton.LeftButton)
+                QTimer.singleShot(0,click)
+                pet.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse,QPoint(),QPoint(50,50)))
+            with patch("app.position"),patch("app.host_scale",return_value=1),patch("app.return_to_host"),patch.object(pet,"refresh") as fetch:
+                choose("报账")
+                self.assertTrue(pet.expanded)
+                self.assertIsNotNone(pet.card)
+                fetch.assert_called_once()
+                size=pet.size()
+                choose("完成")
+                self.assertTrue(pet.expanded)
+                self.assertEqual(pet.size(),size)
+                self.assertEqual(pet.last_host[0],7)
+                self.assertTrue(pet.collapse.isActive())
+            pet.close()
