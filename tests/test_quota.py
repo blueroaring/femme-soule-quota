@@ -12,7 +12,8 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 import quota
 from nebula import token_quota
-from app import Pet
+from app import Corner, compact_rows
+from host_window import matches
 
 class QuotaTests(unittest.TestCase):
     def test_codex_windows_credits_and_unlimited_cap(self):
@@ -74,24 +75,18 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(token_quota({"total_available":35,"total_granted":100}).rows[0].percent,35)
         self.assertIsNone(token_quota({"total_available":0,"total_granted":0}).rows[0].percent)
 
-    def test_pet_row_selection_and_disconnect(self):
-        app=QApplication.instance() or QApplication([])
-        with tempfile.TemporaryDirectory() as temp:
-            settings=QSettings(str(Path(temp)/"ui.ini"),QSettings.Format.IniFormat)
-            pet=Pet(settings,start=False)
-            self.assertFalse(pet.art.isNull())
-            snap=quota.Snapshot([quota.Row("a","五小时",80),quota.Row("b","每周",10)])
-            pet.result("Codex",snap,"")
-            pet.show_details()
-            pet.select_row(pet.listing.item(1))
-            self.assertEqual(pet.level(),2)
-            pet.result("Antigravity",None,"离线")
-            self.assertEqual(pet.row().key,"b")
-            pet.result("Codex",None,"请登录")
-            self.assertIsNone(pet.row())
-            self.assertEqual(pet.listing.count(),0)
-            pet.details.close()
-            pet.close()
-
-if __name__=="__main__":
-    unittest.main()
+    def test_corner_media_and_host_scope(self):
+        from PySide6.QtGui import QMovie
+        from app import MEDIA, REACTIONS
+        app = QApplication.instance() or QApplication([])
+        pet = Corner("Codex")
+        self.assertFalse(pet.idle.isNull())
+        self.assertFalse(pet.isVisible())
+        self.assertFalse(pet.expanded)
+        for cut in REACTIONS:
+            self.assertTrue(QMovie(str(MEDIA/(cut+".gif"))).isValid())
+            self.assertTrue((MEDIA/(cut+".wav")).is_file())
+        self.assertTrue(matches("Codex","C:/WindowsApps/OpenAI.Codex_123/app/ChatGPT.exe"))
+        self.assertFalse(matches("Codex","C:/Other/ChatGPT.exe"))
+        self.assertFalse(matches("Antigravity","C:/Other/Codex.exe"))
+        pet.close()

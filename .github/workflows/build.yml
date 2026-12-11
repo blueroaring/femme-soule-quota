@@ -1,4 +1,4 @@
-name: Build desktop apps
+name: Test and publish host plugins
 on:
   push:
     tags: ['v*']
@@ -6,9 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  test:
     strategy:
-      fail-fast: false
       matrix:
         os: [windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
@@ -17,15 +16,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+      - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: python build_app.py
-      - uses: actions/upload-artifact@v4
+      - run: python tools/check_packages.py
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
         with:
-          name: FemmeSoule-${{ matrix.os }}
-          path: dist/*.zip
+          name: plugins
+          path: |
+            dist/FemmeSoule-Codex.zip
+            dist/FemmeSoule-Antigravity.vsix
   release:
-    needs: build
+    needs: test
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
@@ -33,12 +36,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: plugins
           path: packages
-          merge-multiple: true
-      - name: Publish packages
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" packages/*.zip --repo "$REPO" --verify-tag --title "万魔殿酒单 $TAG" --notes "解压后启动 FemmeSoule。Windows 选 x64，Apple 芯片 Mac 选 arm64，Intel Mac 选 x86_64。"
+        run: gh release create "$TAG" packages/* --repo "$REPO" --verify-tag --title "梵·醺儿 · 两款宿主插件 $TAG" --notes "下载 Codex ZIP 或 Antigravity VSIX。Windows 和 macOS 安装命令见仓库首页。"
