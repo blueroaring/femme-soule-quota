@@ -21,3 +21,5 @@ curl -fL https://github.com/blueroaring/femme-soule-quota/releases/latest/downlo
 自定义安装路径可用该 IDE 自带的命令行代替上述路径。用同一命令行加 `--list-extensions --show-versions` 应能看到 `blueroaring.femme-soule-antigravity`。打开已登录的 IDE，等待首次依赖安装完成，点击右下角角色。若已打开的窗口尚未激活扩展，从命令面板执行「梵·醺儿：显示窗口挂件」。安装错误可在「输出 → 梵·醺儿」查看。支持本机 Windows 和 macOS；独立 Agent 客户端没有 VSIX 安装入口，需由 IDE 加载此扩展。
 
 酒单显示服务端返回的共享额度池、模型百分比、点数和重置时间。滚轮翻看。要卸载，打开扩展视图找到「梵·醺儿 · Antigravity 酒单」，点击卸载并按提示重载窗口。
+
+按住角色或酒杯拖动；点击喇叭立即静音；右键打开挂件设置，可改大小、音量、停留时间、台词与素材。

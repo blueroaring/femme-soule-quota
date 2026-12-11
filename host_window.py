@@ -13,6 +13,19 @@ def matches(host, executable):
     return leaf in ("antigravity ide.exe","antigravity.exe","antigravity ide","antigravity")
 
 
+def travel(window, target):
+    dpi=host_scale(target[0])
+    return (max(0,target[3]/dpi-window.width()-24),
+            max(0,target[4]/dpi-window.height()-44))
+
+
+def coordinates(window,target):
+    dx,dy=travel(window,target)
+    dpi=host_scale(target[0])
+    return (round(target[1]-target[3]+(12+dx*window.anchor[0])*dpi),
+            round(target[2]-target[4]+(12+dy*window.anchor[1])*dpi))
+
+
 if os.name == "nt":
     import ctypes as c
     from ctypes import wintypes as w
@@ -49,13 +62,14 @@ if os.name == "nt":
     def attach(window, owner):
         user.SetWindowLongPtrW(int(window.winId()),-8,owner)
 
+    def host_scale(owner):
+        return user.GetDpiForWindow(w.HWND(owner))/96 or 1
+
     def position(window,target):
-        owner,x,y,width,height = target
-        # Position in physical pixels on Windows; Qt geometry uses logical units.
-        dpi = user.GetDpiForWindow(w.HWND(owner)) / 96 or 1
-        width_px,height_px = round(window.width()*dpi),round(window.height()*dpi)
-        user.SetWindowPos(w.HWND(int(window.winId())),None,x-width_px-round(12*dpi),
-                          y-height_px-round(32*dpi),width_px,height_px,0x14)
+        x,y=coordinates(window,target)
+        dpi=host_scale(target[0])
+        user.SetWindowPos(w.HWND(int(window.winId())),None,x,y,round(window.width()*dpi),
+                          round(window.height()*dpi),0x14)
 
 elif sys.platform == "darwin":
     import Quartz
@@ -79,5 +93,8 @@ elif sys.platform == "darwin":
     def attach(window, owner):
         pass
 
+    def host_scale(owner):
+        return 1
+
     def position(window,target):
-        window.move(round(target[1]-window.width()-12),round(target[2]-window.height()-32))
+        window.move(*coordinates(window,target))

@@ -3,21 +3,22 @@ import json
 import os
 from pathlib import Path
 import random
-import subprocess
+import math
 import sys
 import threading
 import time
 
 from PySide6.QtCore import (Qt, QTimer, Signal, QObject, QRectF, QLockFile,
-                            QStandardPaths, QSize, QSettings)
-from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QMovie, QPixmap, QRegion
-from PySide6.QtWidgets import QApplication, QWidget
+                            QStandardPaths, QSize, QSettings, QRect, QPointF)
+from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QMovie, QPixmap, QRegion, QIcon
+from PySide6.QtWidgets import QApplication, QWidget, QMenu, QToolButton, QStyle, QDialog
 from quota import Unavailable, antigravity_quota, codex_quota
 from nebula import configured_quota
-from host_window import foreground, attach, position
+from host_window import foreground, attach, position, travel, host_scale
+from preferences import Preferences, default_lines, playlist
 
 MEDIA = Path(__file__).resolve().parent/"media"
-REACTIONS = ("welcome","toast","sip")
+REACTIONS = tuple(row["gif"][:-4] for row in default_lines())
 
 
 def query(host):
@@ -73,7 +74,13 @@ class Corner(QWidget):
         self.idle = QPixmap(str(MEDIA/"idle.png"))
         self.movie = None
         self.voice = None
-        self.last_cut = None
+        self.glass = QPixmap(str(MEDIA/"coupe.png"))
+        self.page = -1
+        self.order = []
+        self.press = None
+        self.dragged = False
+        self.editing = False
+        self.rise = 0
         self.snap = None
         self.message = "正在读取额度…"
         self.expanded = False
@@ -83,6 +90,16 @@ class Corner(QWidget):
         self.last_host = None
         self.prefs = QSettings("FemmeSoule","Corner"+host)
         self.muted = self.prefs.value("mute",False,type=bool)
+        self.anchor=[self.prefs.value(k,1.,type=float) for k in ("x","y")]
+        self.sound=QToolButton(self)
+        self.sound.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.sound.setStyleSheet("QToolButton{background:#fff5f0;border:1px solid #ae7684;border-radius:10px;} QToolButton:hover{background:#ffdcd7;}")
+        self.sound.clicked.connect(self.toggle_mute)
+        self.set_mute_icon()
+        self.apply_preferences()
+        self.setToolTip("点击举杯，继续点翻台词；拖动移位，右键设置")
+        self.animation=QTimer(self,interval=16)
+        self.animation.timeout.connect(self.animate)
         self.events = Events(self)
         self.events.done.connect(self.received)
         self.follow = QTimer(self,interval=160)
@@ -92,24 +109,87 @@ class Corner(QWidget):
         self.collapse.timeout.connect(self.fold)
         self.update_mask()
 
+    def apply_preferences(self):
+        self.volume=self.prefs.value("volume",75,type=int)
+        self.scale=self.prefs.value("size",100,type=int)/100
+        self.delay=self.prefs.value("delay",12,type=int)
+        self.shuffle=self.prefs.value("shuffle",False,type=bool)
+        self.lines=playlist(self.prefs)
+        self.resize(round(260*self.scale),round(250*self.scale))
+        self.sound.setGeometry(round(236*self.scale),round(223*self.scale),
+                               round(23*self.scale),round(23*self.scale))
+        self.sound.setIconSize(QSize(round(14*self.scale),round(14*self.scale)))
+        self.last_host=None
+        self.update_mask()
+
     def update_mask(self):
-        region = QRegion(139,104,121,126)
+        def rect(x,y,w,h):
+            return QRect(*(round(v*self.scale) for v in (x,y,w,h)))
+        region=QRegion(rect(137,122,123,128))
         if self.expanded:
-            region |= QRegion(0,0,254,103,QRegion.RegionType.Ellipse)
-            region |= QRegion(175,88,54,36)
+            region |= QRegion(rect(0,0,256,163))
         self.setMask(region)
 
+    def set_mute_icon(self):
+        kind=QStyle.StandardPixmap.SP_MediaVolumeMuted if self.muted else QStyle.StandardPixmap.SP_MediaVolume
+        self.sound.setIcon(self.style().standardIcon(kind))
+        self.sound.setToolTip("取消静音" if self.muted else "一键静音")
+        self.sound.setAccessibleName(self.sound.toolTip())
+
+    def toggle_mute(self):
+        self.muted=not self.muted
+        self.prefs.setValue("mute",self.muted)
+        if self.muted:
+            self.stop_voice()
+        self.set_mute_icon()
+
+    def stop_voice(self):
+        if self.voice:
+            self.voice.stop()
+            self.voice=None
+
+    def play_voice(self,path,volume):
+        self.stop_voice()
+        if self.muted or not volume:
+            return
+        os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT","1")
+        from pygame import mixer, error
+        try:
+            if not mixer.get_init():
+                mixer.init(frequency=24000,size=-16,channels=1,buffer=512)
+            sound=mixer.Sound(str(MEDIA/path))
+            sound.set_volume(volume/100)
+            self.voice=sound.play()
+        except (error,OSError):
+            self.setToolTip("语音未能播放，请检查输出设备或在设置中更换 WAV。")
+
     def fold(self):
-        self.expanded = False
+        self.expanded=False
+        self.page=-1
+        self.stop_voice()
+        self.collapse.stop()
+        self.animation.stop()
         self.update_mask()
+        self.update()
+
+    def keep_open(self):
+        self.collapse.stop()
+        if self.delay and not self.editing:
+            self.collapse.start(self.delay*1000)
+
+    def animate(self):
+        if time.monotonic()-self.rise>=0.25:
+            self.animation.stop()
         self.update()
 
     def track(self):
         if (MEDIA.parent/"disabled").exists():
             QApplication.quit()
             return
+        if self.editing:
+            return
         target = foreground(self.host)
-        if not target or target[3]<280 or target[4]<230:
+        if not target or target[3]/host_scale(target[0])<self.width()+24 or target[4]/host_scale(target[0])<self.height()+44:
             if self.isVisible():
                 self.hide()
                 self.fold()
@@ -147,30 +227,37 @@ class Corner(QWidget):
         self.setToolTip(error or "点角色碰杯；滚轮翻看额度；右键切换语音")
         self.update()
 
-    def react(self):
-        cut=random.choice([name for name in REACTIONS if name!=self.last_cut])
-        self.last_cut=cut
+    def play_motion(self,file):
         if self.movie:
             self.movie.stop()
             self.movie.deleteLater()
-        self.movie=QMovie(str(MEDIA/(cut+".gif")),parent=self)
+        self.movie=QMovie(str(MEDIA/file),parent=self)
         self.movie.frameChanged.connect(self.update)
         self.movie.finished.connect(self.end_animation)
         self.movie.start()
-        if not self.muted:
-            voice=str(MEDIA/(cut+".wav"))
-            if sys.platform=="win32":
-                import winsound
-                winsound.PlaySound(voice,winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT)
-            elif sys.platform=="darwin":
-                if self.voice and self.voice.poll() is None:
-                    self.voice.terminate()
-                self.voice=subprocess.Popen(["/usr/bin/afplay",voice])
-        self.expanded=True
-        self.collapse.start()
+
+    def react(self):
+        if not self.expanded:
+            self.order=list(range(len(self.lines)))
+            if self.shuffle:
+                random.shuffle(self.order)
+            self.page=-1
+            self.expanded=True
+            self.rise=time.monotonic()
+            self.animation.start()
+            self.play_motion("toast.gif")
+            if time.monotonic()-self.last_fetch>8:
+                self.refresh()
+        elif self.page+1<len(self.order):
+            self.page+=1
+            line=self.lines[self.order[self.page]]
+            self.play_motion(line["gif"])
+            self.play_voice(line["wav"],self.volume)
+        else:
+            self.fold()
+            return
+        self.keep_open()
         self.update_mask()
-        if time.monotonic()-self.last_fetch>8:
-            self.refresh()
         self.update()
 
     def end_animation(self):
@@ -180,69 +267,136 @@ class Corner(QWidget):
         self.update()
 
     def mousePressEvent(self,event):
-        if event.button()==Qt.MouseButton.RightButton:
-            self.muted=not self.muted
-            self.prefs.setValue("mute",self.muted)
-            self.setToolTip("语音已静音" if self.muted else "语音已开启")
-        elif event.button()==Qt.MouseButton.LeftButton:
-            if event.position().y()<102 and self.expanded:
+        if event.button()==Qt.MouseButton.LeftButton:
+            self.press=event.globalPosition()
+            self.start_anchor=list(self.anchor)
+            self.dragged=False
+            self.collapse.stop()
+
+    def mouseMoveEvent(self,event):
+        if self.press is None or not self.last_host:
+            return
+        delta=event.globalPosition()-self.press
+        if delta.manhattanLength()>=QApplication.startDragDistance():
+            self.dragged=True
+        if self.dragged:
+            spans=travel(self,self.last_host)
+            self.anchor=[max(0,min(1,a+d/span)) if span else a
+                         for a,d,span in zip(self.start_anchor,(delta.x(),delta.y()),spans)]
+            position(self,self.last_host)
+
+    def mouseReleaseEvent(self,event):
+        if event.button()!=Qt.MouseButton.LeftButton or self.press is None:
+            return
+        self.press=None
+        if self.dragged:
+            for key,value in zip(("x","y"),self.anchor):
+                self.prefs.setValue(key,value)
+            if self.expanded:
+                self.keep_open()
+        else:
+            self.react()
+
+    def contextMenuEvent(self,event):
+        self.editing=True
+        self.collapse.stop()
+        try:
+            menu=QMenu(self)
+            settings=menu.addAction("挂件设置与台词…")
+            mute=menu.addAction("取消静音" if self.muted else "一键静音")
+            quota=menu.addAction("查看最新额度")
+            reset=menu.addAction("归位到右下角")
+            choice=menu.exec(event.globalPos())
+            if choice==settings:
+                panel=Preferences(self)
+                if panel.exec()==QDialog.DialogCode.Accepted:
+                    changes={"volume":panel.volume.value(),"size":panel.size.value(),"delay":panel.delay.value(),
+                             "shuffle":panel.shuffle.isChecked(),"playlist":json.dumps(panel.values(),ensure_ascii=False)}
+                    for key,value in changes.items():
+                        self.prefs.setValue(key,value)
+                    self.fold()
+                    self.apply_preferences()
+                panel.deleteLater()
+            elif choice==mute:
+                self.toggle_mute()
+            elif choice==quota:
                 self.fold()
-            else:
                 self.react()
+                self.refresh()
+            elif choice==reset:
+                self.anchor=[1.,1.]
+                for k in ("x","y"):
+                    self.prefs.setValue(k,1.)
+                self.last_host=None
+            menu.deleteLater()
+        finally:
+            self.editing=False
+            self.stop_voice()
+            if self.expanded:
+                self.keep_open()
 
     def wheelEvent(self,event):
         rows=compact_rows(self.snap)
         if rows and event.angleDelta().y():
+            if not self.expanded:
+                self.react()
+            self.stop_voice()
+            self.page=-1
             self.offset=(self.offset+(1 if event.angleDelta().y()<0 else -1))%len(rows)
-            self.expanded=True
-            self.update_mask()
-            self.collapse.start()
+            self.keep_open()
             self.update()
         event.accept()
 
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.SmoothPixmapTransform)
+        p.scale(self.scale,self.scale)
         if self.expanded:
-            p.setPen(QPen(QColor("#34375d"),2))
-            p.setBrush(QColor("#fffefd"))
-            for rect in (QRectF(1,1,250,100),QRectF(178,94,21,13),QRectF(202,111,12,8)):
-                p.drawEllipse(rect)
-            rows=compact_rows(self.snap)
-            selected=(rows[self.offset:]+rows[:self.offset])[:3]
-            if not selected:
-                p.setPen(QColor("#3a3440"))
-                p.drawText(QRectF(34,16,185,68),Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap,
-                           self.message)
-            top=51-len(selected)*12
+            p.save()
+            phase=max(0,min(1,(time.monotonic()-self.rise)/0.25))
+            p.translate(0,14*(1-phase)**2)
+            p.drawPixmap(QRectF(2,0,248,150),self.glass,QRectF(self.glass.rect()))
             font=QFont("Microsoft YaHei UI" if sys.platform=="win32" else "PingFang SC")
-            font.setPixelSize(11)
+            font.setPixelSize(12)
             font.setBold(True)
             p.setFont(font)
-            for i,row in enumerate(selected):
-                y=top+i*24
-                label={"5 小时":"5h 额度","7 天":"周额度","APINebula · 令牌上限":"令牌上限",
-                       "APINebula · 令牌额度":"令牌额度","累计已用配额":"累计已用"}.get(row.label,row.label)
-                value=(("剩 "+row.display()) if row.percent is not None else row.display())
-                wait=countdown(row.reset)
-                if wait:
-                    value+=" · "+wait
-                p.setPen(QColor("#302c3b"))
-                p.drawText(QRectF(35,y,86,16),Qt.AlignmentFlag.AlignVCenter,
-                           p.fontMetrics().elidedText(label,Qt.TextElideMode.ElideRight,86))
-                p.drawText(QRectF(121,y,97,16),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,
-                           p.fontMetrics().elidedText(value,Qt.TextElideMode.ElideRight,97))
-                if row.percent is not None:
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor("#e4e4ec"))
-                    p.drawRoundedRect(QRectF(35,y+17,183,5),2.5,2.5)
-                    p.setBrush(QColor("#d26783" if row.percent<=20 else "#39ab87"))
-                    if row.percent>0:
-                        p.drawRoundedRect(QRectF(35,y+17,max(1,183*row.percent/100),5),2.5,2.5)
+            p.setPen(QColor("#503142"))
+            center=Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap
+            if self.page>=0:
+                text=self.lines[self.order[self.page]]["text"]
+                if len(text)>40:
+                    font.setPixelSize(10)
+                    p.setFont(font)
+                p.drawText(QRectF(39,30,174,54),center,text)
+            else:
+                rows=compact_rows(self.snap)
+                selected=(rows[self.offset:]+rows[:self.offset])[:2]
+                if not selected:
+                    p.drawText(QRectF(37,30,178,54),center,self.message)
+                for i,row in enumerate(selected):
+                    label={"5 小时":"5h 额度","7 天":"周额度","APINebula · 令牌上限":"令牌上限",
+                           "APINebula · 令牌额度":"令牌额度","累计已用配额":"累计已用"}.get(row.label,row.label)
+                    value=row.display()
+                    wait=countdown(row.reset)
+                    if wait:value+=" · "+wait
+                    y=33+i*23
+                    p.setPen(QColor("#503142"))
+                    p.drawText(QRectF(43,y,82,16),Qt.AlignmentFlag.AlignVCenter,
+                               p.fontMetrics().elidedText(label,Qt.TextElideMode.ElideRight,80))
+                    p.drawText(QRectF(122,y,86,16),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,
+                               p.fontMetrics().elidedText(value,Qt.TextElideMode.ElideRight,86))
+                    if row.percent is not None:
+                        p.setPen(Qt.PenStyle.NoPen)
+                        p.setBrush(QColor("#e5d8d6"))
+                        p.drawRoundedRect(QRectF(45,y+16,160,3),1.5,1.5)
+                        if row.percent>0:
+                            p.setBrush(QColor("#b94769" if row.percent<=20 else "#659783"))
+                            p.drawRoundedRect(QRectF(45,y+16,max(1,160*row.percent/100),3),1.5,1.5)
+            p.restore()
         sprite=self.movie.currentPixmap() if self.movie else self.idle
         if not sprite.isNull():
             size=sprite.size().scaled(QSize(120,123),Qt.AspectRatioMode.KeepAspectRatio)
-            p.drawPixmap(QRectF(200-size.width()/2,230-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
+            p.drawPixmap(QRectF(200-size.width()/2,250-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
         p.end()
 
 
@@ -262,7 +416,7 @@ def run(host):
         return
     view=Corner(host)
     if smoke:
-        assert not view.idle.isNull()
+        assert not view.idle.isNull() and not view.glass.isNull()
         for cut in REACTIONS:
             assert QMovie(str(MEDIA/(cut+".gif"))).isValid() and (MEDIA/(cut+".wav")).stat().st_size>1000
         return

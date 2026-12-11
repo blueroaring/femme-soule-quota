@@ -7,12 +7,9 @@ import tempfile
 from PIL import Image
 import numpy as np
 
-# start and duration in the published edits, in seconds
-CUTS = [
-    ("welcome", 3.65, 2.05, 3.26, 4.07),
-    ("toast", 15.80, 2.05, 12.66, 3.47),
-    ("sip", 39.30, 2.70, 16.24, 1.38),
-]
+import json
+
+CLIPS = json.loads((Path(__file__).resolve().parents[1]/"media/reactions.json").read_text("utf-8"))
 
 
 def run(*args):
@@ -21,7 +18,10 @@ def run(*args):
 
 def render(video, audio, output):
     output.mkdir(parents=True, exist_ok=True)
-    for name, start, length, voice, duration in CUTS:
+    for clip in CLIPS:
+        name = clip["id"]
+        start,length = clip["motion"]
+        voice,duration = clip["voice"]
         with tempfile.TemporaryDirectory() as tmp:
             run("-ss", start, "-i", video, "-t", length, "-vf",
                 "fps=15,crop=560:480:146:0,scale=280:240", Path(tmp)/"%04d.png")

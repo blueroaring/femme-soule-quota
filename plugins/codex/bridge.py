@@ -25,7 +25,7 @@ def main():
         method=request.get("method")
         if method=="initialize":
             result={"protocolVersion":request.get("params",{}).get("protocolVersion","2024-11-05"),
-                    "capabilities":{"tools":{}},"serverInfo":{"name":"femme-soule-codex","version":"2.0.1"}}
+                    "capabilities":{"tools":{}},"serverInfo":{"name":"femme-soule-codex","version":"2.1.0"}}
         elif method=="tools/list":
             result={"tools":[{"name":"get_quota","description":"读取本机 Codex 账户的额度。","inputSchema":{"type":"object","properties":{}}}]}
         elif method=="tools/call" and request.get("params",{}).get("name")=="get_quota":
