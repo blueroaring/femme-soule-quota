@@ -42,7 +42,7 @@ class Block:
 
 
 class WineList:
-    def __init__(self, host, rows, dialogue, message, countdown):
+    def __init__(self, host, rows, dialogue, message, countdown, context=''):
         self.title = host + " 酒单" if dialogue is None else "梵·醺儿"
         self.blocks = []
         self.bars = []
@@ -58,6 +58,10 @@ class WineList:
                     self.rules.append(y + 5)
                     y += 14
                 y = self.quota_row(row, y, countdown(row.reset))
+        if dialogue is None and context:
+            self.rules.append(y+5)
+            y += 14
+            y += self.text(context,LEFT,y,INNER,"sans",12,PLUM)
         self.height = int(y + 18)
 
     def text(self, value, x, y, width, face, size, color, right=False, leading=1):

@@ -262,7 +262,7 @@ def ag_endpoints():
             continue
 
 
-def ag_request(endpoint, method):
+def ag_request(endpoint, method, params=None):
     scheme, port, token = endpoint
     if scheme == "https":
         # The IDE uses a self-signed certificate on its private loopback endpoint.
@@ -272,7 +272,7 @@ def ag_request(endpoint, method):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
     try:
         conn.request("POST", "/exa.language_server_pb.LanguageServerService/"+method,
-                     json.dumps({"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}),
+                     json.dumps({"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}, **(params or {})}),
                      {"Content-Type":"application/json","Connect-Protocol-Version":"1","X-Codeium-Csrf-Token":token})
         response = conn.getresponse()
         if response.status != 200:

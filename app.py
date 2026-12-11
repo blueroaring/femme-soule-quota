@@ -1,5 +1,4 @@
 """Corner view shared by the two separately installed host plugins."""
-import json
 import os
 from pathlib import Path
 import random
@@ -11,8 +10,9 @@ import time
 from PySide6.QtCore import (Qt, QTimer, Signal, QObject, QRectF, QLockFile,
                             QStandardPaths, QSize, QSettings, QRect, QPointF)
 from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QMovie, QPixmap, QRegion, QIcon
-from PySide6.QtWidgets import QApplication, QWidget, QMenu, QToolButton, QStyle, QDialog
-from wine_list import WineList, WIDTH
+from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QStyle, QDialog
+from wine_list import WineList, WIDTH, font
+from activity import Activity, CodexActivity, AntigravityActivity, STAGES
 from quota import Unavailable, antigravity_quota, codex_quota
 from nebula import configured_quota
 from host_window import foreground, attach, position, travel, host_scale
@@ -59,6 +59,7 @@ def compact_rows(snap):
 
 class Events(QObject):
     done = Signal(object,str)
+    activity = Signal(object,int)
 
 
 class Corner(QWidget):
@@ -102,12 +103,23 @@ class Corner(QWidget):
         self.hop_clock=QTimer(self,interval=32)
         self.hop_clock.timeout.connect(self.step_hop)
         self.idle_due=None
+        self.observer = CodexActivity() if host=="Codex" else AntigravityActivity()
+        self.activity = Activity()
+        self.activity_busy = False
+        self.generation = 0
+        self.activity_due = 0
+        self.baseline = True
+        self.next_motion = 0
+        self.notice = ""
+        self.notice_timer = QTimer(self,interval=3900,singleShot=True)
+        self.notice_timer.timeout.connect(self.clear_notice)
         self.apply_preferences()
         self.setToolTip("点击举杯，继续点翻台词；拖动移位，右键设置")
         self.animation=QTimer(self,interval=16)
         self.animation.timeout.connect(self.animate)
         self.events = Events(self)
         self.events.done.connect(self.received)
+        self.events.activity.connect(self.receive_activity)
         self.follow = QTimer(self,interval=160)
         self.follow.timeout.connect(self.track)
         self.follow.start()
@@ -122,6 +134,13 @@ class Corner(QWidget):
         self.delay=self.prefs.value("delay",12,type=int)
         self.idle_hops=self.prefs.value("idleHops",True,type=bool)
         self.shuffle=self.prefs.value("randomReactions",True,type=bool)
+        self.muted=self.prefs.value("mute",False,type=bool)
+        self.set_mute_icon()
+        self.setWindowOpacity(self.prefs.value("opacity",100,type=int)/100)
+        self.card_scale=self.prefs.value("cardSize",100,type=int)/100
+        self.snap_edge=self.prefs.value("snapEdge",0,type=int)
+        self.mirror=self.prefs.value("mirror",0,type=int)
+        self.context_motion=self.prefs.value("contextMotion",True,type=bool)
         self.lines=playlist(self.prefs)
         self.reflow()
         
@@ -133,9 +152,14 @@ class Corner(QWidget):
         rows = compact_rows(self.snap)
         rows = (rows[self.offset:]+rows[:self.offset])[:3]
         line = self.lines[self.order[self.page]]["text"] if self.page>=0 else None
-        self.card = WineList(self.host,rows,line,self.message,countdown) if self.expanded else None
-        self.body_top = self.card.height+8 if self.card else 0
-        self.canvas_width = WIDTH if self.card else 132
+        context = ""
+        if self.context_motion:
+            pct = self.activity.percent
+            context = "最近活动会话 · 上下文暂无读数" if pct is None else (
+                f"最近活动会话 · 上下文 {pct:.0f}% · {STAGES[self.activity.stage]}")
+        self.card = WineList(self.host,rows,line,self.message,countdown,context) if self.expanded else None
+        self.body_top = round(self.card.height*self.card_scale)+8 if self.card else (27 if self.notice else 0)
+        self.canvas_width = round(WIDTH*self.card_scale) if self.card else 132
         target=self.last_host
         scale=self.preferred_scale
         if target:
@@ -154,8 +178,8 @@ class Corner(QWidget):
         def rect(x,y,w,h):
             return QRect(*(round(v*self.scale) for v in (x,y,w,h)))
         region=QRegion(rect(self.canvas_width-132,self.body_top,132,126))
-        if self.expanded:
-            region |= QRegion(rect(0,0,WIDTH,self.body_top))
+        if self.expanded or self.notice:
+            region |= QRegion(rect(0,0,self.canvas_width,self.body_top))
         self.setMask(region)
 
     def set_mute_icon(self):
@@ -259,6 +283,8 @@ class Corner(QWidget):
         target = foreground(self.host)
         if not target or target[3]/host_scale(target[0])<160 or target[4]/host_scale(target[0])<180:
             self.reset_idle()
+            if self.last_host:
+                self.reset_observation()
             if self.isVisible():
                 self.hide()
                 self.fold()
@@ -274,6 +300,8 @@ class Corner(QWidget):
             position(self,target)
             self.last_host = target
         now=time.monotonic()
+        if self.context_motion and not self.activity_busy and now>=self.activity_due:
+            self.poll_activity(now)
         if self.idle_hops and not self.expanded and self.press is None and not self.movie:
             if self.idle_due is None:
                 self.idle_due=now+random.uniform(90,240)
@@ -281,6 +309,57 @@ class Corner(QWidget):
                 self.start_hop(now)
         if now-self.last_fetch>90:
             self.refresh()
+
+    def reset_observation(self):
+        self.generation += 1
+        self.baseline = True
+        self.activity_due = 0
+        self.activity = Activity()
+        self.clear_notice()
+
+    def poll_activity(self, now):
+        self.activity_busy = True
+        self.activity_due = now+5
+        generation, baseline = self.generation, self.baseline
+        def worker():
+            try:
+                sample = self.observer.poll(baseline)
+            except Exception:
+                sample = None
+            self.events.activity.emit(sample,generation)
+        threading.Thread(target=worker,daemon=True).start()
+
+    def clear_notice(self):
+        self.notice_timer.stop()
+        if self.notice:
+            self.notice = ""
+            self.reflow()
+            self.update()
+
+    def receive_activity(self,sample,generation):
+        self.activity_busy = False
+        if generation != self.generation:
+            return
+        self.baseline = sample is None
+        self.activity = sample or Activity()
+        event = self.activity.event
+        now = time.monotonic()
+        if (event and self.context_motion and self.last_host and not self.expanded and
+                not self.editing and self.press is None and
+                (now >= self.next_motion or event in ("compact","trim"))):
+            self.reset_idle()
+            stage = self.activity.stage
+            if event == "stage":
+                self.notice = STAGES[stage]
+                motion = ("ready","sip","toast","again","pout")[stage]
+            else:
+                self.notice,motion = {"compact":("上下文已压缩","wink"),"trim":("旧上下文已裁剪","ready"),
+                    "start":("思考中","ready"),"done":("本轮完成","toast"),"abort":("已中断","pout")}[event]
+            self.play_motion(motion+".gif")
+            self.notice_timer.start()
+            self.next_motion = now+18
+        self.reflow()
+        self.update()
 
     def refresh(self):
         if self.busy:
@@ -315,6 +394,7 @@ class Corner(QWidget):
         self.movie.start()
 
     def react(self):
+        self.clear_notice()
         self.reset_idle()
         if not self.expanded:
             self.order=list(range(len(self.lines)))
@@ -374,6 +454,12 @@ class Corner(QWidget):
             return
         self.press=None
         if self.dragged:
+            if self.snap_edge and self.last_host:
+                for i,span in enumerate(travel(self,self.last_host)):
+                    edge = round(self.anchor[i])
+                    if abs(self.anchor[i]-edge)*span <= self.snap_edge:
+                        self.anchor[i] = float(edge)
+                position(self,self.last_host)
             for key,value in zip(("x","y"),self.anchor):
                 self.prefs.setValue(key,value)
             if self.expanded:
@@ -386,34 +472,28 @@ class Corner(QWidget):
         self.editing=True
         self.collapse.stop()
         try:
-            menu=QMenu(self)
-            settings=menu.addAction("挂件设置与台词…")
-            mute=menu.addAction("取消静音" if self.muted else "一键静音")
-            quota=menu.addAction("查看最新额度")
-            reset=menu.addAction("归位到右下角")
-            choice=menu.exec(event.globalPos())
-            if choice==settings:
-                panel=Preferences(self)
-                if panel.exec()==QDialog.DialogCode.Accepted:
-                    changes={"volume":panel.volume.value(),"size":panel.size.value(),"delay":panel.delay.value(),
-                             "idleHops":panel.hops.isChecked(),"randomReactions":panel.shuffle.isChecked(),"playlist":json.dumps(panel.values(),ensure_ascii=False)}
-                    for key,value in changes.items():
-                        self.prefs.setValue(key,value)
-                    self.fold()
-                    self.apply_preferences()
-                panel.deleteLater()
-            elif choice==mute:
-                self.toggle_mute()
-            elif choice==quota:
+            self.reset_observation()
+            panel=Preferences(self)
+            panel.adjustSize()
+            point=event.globalPos()
+            screen=QApplication.screenAt(point) or self.screen()
+            area=screen.availableGeometry()
+            panel.move(max(area.left(),min(point.x(),area.right()-panel.width()+1)),
+                       max(area.top(),min(point.y(),area.bottom()-panel.height()+1)))
+            if panel.exec()==QDialog.DialogCode.Accepted:
+                target=self.last_host
                 self.fold()
-                self.react()
-                self.refresh()
-            elif choice==reset:
-                self.anchor=[1.,1.]
-                for k in ("x","y"):
-                    self.prefs.setValue(k,1.)
-                self.last_host=None
-            menu.deleteLater()
+                self.apply_preferences()
+                self.last_host=target
+                if panel.action=="reset":
+                    self.anchor=[1.,1.]
+                    for key in ("x","y"):
+                        self.prefs.setValue(key,1.)
+                elif panel.action=="quota":
+                    self.react()
+                    self.refresh()
+                self.reflow()
+            panel.deleteLater()
         finally:
             self.editing=False
             self.stop_voice()
@@ -441,13 +521,22 @@ class Corner(QWidget):
             p.save()
             phase=max(0,min(1,(time.monotonic()-self.rise)/0.25))
             p.translate(0,14*(1-phase)**2)
+            p.scale(self.card_scale,self.card_scale)
             self.card.draw(p,self.glass)
             p.restore()
+        elif self.notice:
+            badge = QRectF(3,2,self.canvas_width-6,24)
+            p.setBrush(QColor("#392438"))
+            p.setPen(QPen(QColor("#d49eb6"),1))
+            p.drawRoundedRect(badge,11,11)
+            p.setPen(QColor("#fff0f4"))
+            p.setFont(font("sans",13))
+            p.drawText(badge,Qt.AlignmentFlag.AlignCenter,self.notice)
         sprite=self.movie.currentPixmap() if self.movie else self.idle
         if not sprite.isNull():
             bounds=QSize(82,76) if self.hop_path is not None else QSize(120,123)
             size=sprite.size().scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio)
-            if self.hop_path and self.hop_path[2]>self.hop_path[1]:
+            if self.mirror==1 or (self.mirror==0 and self.hop_path and self.hop_path[2]>self.hop_path[1]):
                 p.translate(2*(self.canvas_width-64),0)
                 p.scale(-1,1)
             p.drawPixmap(QRectF(self.canvas_width-64-size.width()/2,self.body_top+126-size.height(),size.width(),size.height()),sprite,QRectF(sprite.rect()))
