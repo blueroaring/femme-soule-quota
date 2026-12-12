@@ -99,4 +99,17 @@ class InteractionTest(unittest.TestCase):
                 self.assertEqual(pet.size(),size)
                 self.assertEqual(pet.last_host[0],7)
                 self.assertTrue(pet.collapse.isActive())
+                target=pet.last_host
+                with patch("app.QSystemTrayIcon.isSystemTrayAvailable",return_value=True), \
+                     patch("app.foreground",return_value=target) as foreground, \
+                     patch.object(pet,"poll_activity"):
+                    choose("隐藏挂件")
+                    self.assertFalse(pet.isVisible())
+                    self.assertFalse(pet.expanded)
+                    pet.track()
+                    foreground.assert_not_called()
+                    pet.restore_menu.actions()[0].trigger()
+                    pet.track()
+                    self.assertTrue(pet.isVisible())
+                    self.assertEqual(pet.last_host,target)
             pet.close()

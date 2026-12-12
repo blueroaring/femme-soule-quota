@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImageReader
 from PySide6.QtWidgets import (QCheckBox,QComboBox,QDialog,QDialogButtonBox,QFileDialog,
     QFormLayout,QHBoxLayout,QLabel,QPushButton,QSpinBox,QTableWidget,QTableWidgetItem,
-    QVBoxLayout,QAbstractItemView,QHeaderView,QMessageBox)
+    QVBoxLayout,QAbstractItemView,QHeaderView,QMessageBox,QSystemTrayIcon)
 
 MEDIA=Path(__file__).resolve().parent/"media"
 
@@ -229,6 +229,11 @@ class Preferences(QDialog):
         editor = QPushButton("碰杯台词与素材…")
         editor.clicked.connect(self.edit_lines)
         body.addWidget(editor)
+        hide = QPushButton("隐藏挂件")
+        hide.setEnabled(QSystemTrayIcon.isSystemTrayAvailable())
+        hide.setToolTip("隐藏后，可在系统托盘菜单中选择「显示挂件」。")
+        hide.clicked.connect(lambda: self.finish("hide"))
+        body.addWidget(hide)
         bar = QHBoxLayout()
         body.addLayout(bar)
         for key,label in (("quota","报账"),("reset","归位"),("","完成")):

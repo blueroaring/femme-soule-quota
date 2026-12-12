@@ -27,3 +27,5 @@ curl -fL https://github.com/blueroaring/femme-soule-quota/releases/latest/downlo
 插件从本机 IDE 服务读取最近活动主会话的上下文估算、检查点及裁剪状态。多个窗口同时使用时，酒单采用最近活动会话的读数。
 
 右键角色打开设置，拖动滑杆后点「完成」保存。「上下文联动」控制酒意、状态标签与自动动作。「报账」展开酒单，「归位」恢复右下角位置。单击小喇叭可随时静音。
+
+点「隐藏挂件」可暂时收起角色。要恢复，在 Windows 通知区域或 macOS 菜单栏打开梵·醺儿图标，点「显示挂件 · Antigravity」，再回到 IDE 窗口。

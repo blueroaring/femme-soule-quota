@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import (Qt, QTimer, Signal, QObject, QRectF, QLockFile,
                             QStandardPaths, QSize, QSettings, QRect, QPointF)
 from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QMovie, QPixmap, QRegion, QIcon
-from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QStyle, QDialog
+from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QStyle, QDialog, QMenu, QSystemTrayIcon
 from wine_list import WineList, WIDTH, font
 from activity import Activity, CodexActivity, AntigravityActivity, STAGES
 from quota import Unavailable, antigravity_quota, codex_quota
@@ -90,6 +90,11 @@ class Corner(QWidget):
         self.busy = False
         self.last_fetch = 0
         self.last_host = None
+        self.restore_tray = QSystemTrayIcon(QIcon(str(MEDIA/"idle.png")),self)
+        self.restore_tray.setToolTip(self.windowTitle())
+        self.restore_menu = QMenu(self)
+        self.restore_menu.addAction(f"显示挂件 · {host}", self.restore_widget)
+        self.restore_tray.setContextMenu(self.restore_menu)
         self.prefs = QSettings("FemmeSoule","Corner"+host)
         self.muted = self.prefs.value("mute",False,type=bool)
         self.anchor=[self.prefs.value(k,1.,type=float) for k in ("x","y")]
@@ -280,6 +285,8 @@ class Corner(QWidget):
         if (MEDIA.parent/"disabled").exists():
             QApplication.quit()
             return
+        if self.restore_tray.isVisible():
+            return
         if self.editing:
             if self.last_host and not host_visible(self.last_host[0]):
                 dialog=QApplication.activeModalWidget()
@@ -319,6 +326,15 @@ class Corner(QWidget):
         if self.isVisible() or self.expanded:
             self.hide()
             self.fold()
+
+    def hide_widget(self):
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.restore_tray.show()
+            self.detach_host()
+
+    def restore_widget(self):
+        self.restore_tray.hide()
+        # The next tick waits for the host to regain focus after the tray menu closes.
 
     def reset_observation(self):
         self.generation += 1
@@ -485,6 +501,7 @@ class Corner(QWidget):
     def contextMenuEvent(self,event):
         self.reset_idle()
         self.collapse.stop()
+        hide_requested = False
         try:
             self.clear_notice()
             panel=Preferences(self)
@@ -497,6 +514,7 @@ class Corner(QWidget):
                        max(area.top(),min(point.y(),area.bottom()-panel.height()+1)))
             if panel.exec()==QDialog.DialogCode.Accepted:
                 self.apply_preferences()
+                hide_requested = panel.action=="hide" and QSystemTrayIcon.isSystemTrayAvailable()
                 if panel.action=="reset":
                     self.anchor=[1.,1.]
                     for key in ("x","y"):
@@ -505,8 +523,9 @@ class Corner(QWidget):
                     self.offset=0
                     self.open_report()
                     self.refresh()
-                self.reflow()
-                self.update()
+                if not hide_requested:
+                    self.reflow()
+                    self.update()
             panel.deleteLater()
         finally:
             if self.last_host:
@@ -515,6 +534,8 @@ class Corner(QWidget):
             self.stop_voice()
             if self.expanded:
                 self.keep_open()
+        if hide_requested:
+            self.hide_widget()
 
     def wheelEvent(self,event):
         rows=compact_rows(self.snap)

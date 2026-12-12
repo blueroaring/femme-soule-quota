@@ -1,5 +1,5 @@
 {
-  "name":"femme-soule-antigravity","displayName":"梵·醺儿 · Antigravity 酒单","publisher":"blueroaring","version":"2.4.3",
+  "name":"femme-soule-antigravity","displayName":"梵·醺儿 · Antigravity 酒单","publisher":"blueroaring","version":"2.4.4",
   "description":"在本机 Antigravity 窗口右下角碰杯并查看模型额度。","engines":{"vscode":"^1.85.0"},"categories":["Other"],
   "extensionKind":["ui"],"main":"./extension.cjs","activationEvents":["onStartupFinished"],
   "contributes":{"commands":[{"command":"femmeSoule.open","title":"梵·醺儿：显示窗口挂件"}]},
